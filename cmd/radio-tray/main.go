@@ -121,9 +121,10 @@ func runTUI() error {
 
 	playerInstance, playerErr := player.New()
 	favorites, favErr := config.LoadFavorites()
+	autoplays, apErr := config.LoadAutoplays()
 	cfg := config.LoadConfig()
 
-	model := ui.NewModel(api, playerInstance, favorites, playerErr, favErr, cfg.Theme)
+	model := ui.NewModel(api, playerInstance, favorites, autoplays, playerErr, favErr, apErr, cfg.Theme)
 	program := tea.NewProgram(model, tea.WithAltScreen())
 	_, err = program.Run()
 	return err
