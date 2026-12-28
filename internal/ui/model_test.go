@@ -493,3 +493,59 @@ func containsHelper(s, substr string) bool {
 	}
 	return false
 }
+
+func TestModel_IsKey_DefaultKeymap(t *testing.T) {
+	m := &Model{keyMap: config.KeyMapDefault}
+
+	if !m.isKey("up", keyMoveUp) || !m.isKey("down", keyMoveDown) {
+		t.Error("default keymap should match arrow keys")
+	}
+	if !m.isKey("left", keyMoveLeft) || !m.isKey("right", keyMoveRight) {
+		t.Error("default keymap should match arrow keys")
+	}
+	// hjkl should NOT move in default keymap
+	if m.isKey("h", keyMoveLeft) || m.isKey("j", keyMoveDown) {
+		t.Error("default keymap should not match hjkl")
+	}
+	if m.isKey("k", keyMoveUp) || m.isKey("l", keyMoveRight) {
+		t.Error("default keymap should not match hjkl")
+	}
+	// country select: both L and l work in default
+	if !m.isKey("L", keyCountrySelect) || !m.isKey("l", keyCountrySelect) {
+		t.Error("default keymap should match L and l for country select")
+	}
+}
+
+func TestModel_IsKey_VimKeymap(t *testing.T) {
+	m := &Model{keyMap: config.KeyMapVim}
+
+	// arrows still work in vim mode
+	if !m.isKey("up", keyMoveUp) || !m.isKey("down", keyMoveDown) {
+		t.Error("vim keymap should still match arrow keys")
+	}
+	if !m.isKey("left", keyMoveLeft) || !m.isKey("right", keyMoveRight) {
+		t.Error("vim keymap should still match arrow keys")
+	}
+	// hjkl works in vim mode
+	if !m.isKey("h", keyMoveLeft) || !m.isKey("j", keyMoveDown) {
+		t.Error("vim keymap should match h for move-left")
+	}
+	if !m.isKey("k", keyMoveUp) || !m.isKey("l", keyMoveRight) {
+		t.Error("vim keymap should match k/l for move-up/move-right")
+	}
+	// country select: only L (shift) works; l is move-right
+	if !m.isKey("L", keyCountrySelect) {
+		t.Error("vim keymap should match L for country select")
+	}
+	if m.isKey("l", keyCountrySelect) {
+		t.Error("vim keymap should not match l for country select (it is move-right)")
+	}
+}
+
+func TestModel_IsKey_UnknownKeymapFallsBack(t *testing.T) {
+	m := &Model{keyMap: "nonsense"}
+	// No keys should match an unknown keymap (defensive)
+	if m.isKey("up", keyMoveUp) || m.isKey("h", keyMoveLeft) {
+		t.Error("unknown keymap should not match any keys")
+	}
+}

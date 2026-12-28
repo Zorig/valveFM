@@ -24,7 +24,7 @@ func main() {
 	autoplays, apErr := config.LoadAutoplays()
 	cfg := config.LoadConfig()
 
-	model := ui.NewModel(api, playerInstance, favorites, autoplays, playerErr, favErr, apErr, cfg.Theme)
+	model := ui.NewModel(api, playerInstance, favorites, autoplays, playerErr, favErr, apErr, cfg.Theme, cfg.KeyMap)
 	program := tea.NewProgram(model, tea.WithAltScreen())
 	if _, err := program.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)

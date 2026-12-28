@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"radio-tui/internal/config"
 )
 
 func (m Model) View() string {
@@ -362,17 +364,32 @@ func (m Model) renderKeyHints(width int) string {
 		return "Arrows Tune  Enter Play  Space Stop  [ ] Page  Q Quit"
 	}
 	if width < 62 {
-		return "Arrows Tune  Enter Play  Space Stop  [ ] Page  L Country  " + vLabel + "  / Search  T Theme  ? Help  Q Quit"
+		nav := "Arrows Tune"
+		if m.keyMap == config.KeyMapVim {
+			nav = "h/j/k/l Move"
+		}
+		return nav + "  Enter Play  Space Stop  [ ] Page  L Country  " + vLabel + "  / Search  T Theme  ? Help  Q Quit"
 	}
-	return "Arrows Tune  Up/Down Browse  Enter Play  Space Stop  [ ] Page  L Country  " + vLabel + "  / Search  F Favorite  A Autoplay  T Theme  ? Help  Q Quit"
+	nav := "Arrows Tune  Up/Down Browse"
+	if m.keyMap == config.KeyMapVim {
+		nav = "h/j/k/l Move"
+	}
+	return nav + "  Enter Play  Space Stop  [ ] Page  L Country  " + vLabel + "  / Search  F Favorite  A Autoplay  M Keymap  T Theme  ? Help  Q Quit"
 }
 
 func (m Model) renderHelp() string {
+	navUp := "Up/Down"
+	navLR := "Left/Right"
+	if m.keyMap == config.KeyMapVim {
+		navUp = "j/k (or arrows)"
+		navLR = "h/l (or arrows)"
+	}
+
 	lines := []string{
 		"Controls",
 		"",
-		"Left/Right   Tune dial",
-		"Up/Down      Browse list",
+		navLR + "   Tune dial",
+		navUp + "      Browse list",
 		"Enter        Play station",
 		"Space        Stop/Resume",
 		"[ / ]        Previous/Next stations page",
@@ -381,9 +398,15 @@ func (m Model) renderHelp() string {
 		"/            Search stations (exits favorites view)",
 		"F            Favorite station",
 		"A            Autoplay station",
+		"M            Toggle keymap (default / vim)",
 		"T            Change theme",
 		"?            Close help",
 		"Q            Quit",
+	}
+	if m.keyMap == config.KeyMapVim {
+		lines = append(lines, "", "Keymap: vim (hjkl navigation)")
+	} else {
+		lines = append(lines, "", "Keymap: default (arrow keys)")
 	}
 	if m.missingPlayer {
 		lines = append(lines, "", "Audio player not found.")

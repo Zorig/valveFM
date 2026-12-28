@@ -202,3 +202,65 @@ func TestAppConfig_ExtraFields(t *testing.T) {
 		t.Errorf("Theme = %q, want %q", cfg.Theme, "nord")
 	}
 }
+
+func TestValidKeyMap(t *testing.T) {
+	tests := []struct {
+		slug string
+		want bool
+	}{
+		{"default", true},
+		{"vim", true},
+		{"", false},
+		{"emacs", false},
+		{"DVORAK", false},
+	}
+	for _, tt := range tests {
+		if got := validKeyMap(tt.slug); got != tt.want {
+			t.Errorf("validKeyMap(%q) = %v, want %v", tt.slug, got, tt.want)
+		}
+	}
+}
+
+func TestLoadConfig_InvalidKeyMapDefaultsToDefault(t *testing.T) {
+	jsonData := `{"theme": "vintage", "keymap": "not-a-keymap"}`
+	var cfg AppConfig
+	if err := json.Unmarshal([]byte(jsonData), &cfg); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	if !validKeyMap(cfg.KeyMap) {
+		cfg.KeyMap = KeyMapDefault
+	}
+	if cfg.KeyMap != KeyMapDefault {
+		t.Errorf("KeyMap = %q, want %q", cfg.KeyMap, KeyMapDefault)
+	}
+}
+
+func TestAppConfig_JSONRoundTrip_KeyMap(t *testing.T) {
+	tests := []struct {
+		name  string
+		keymap string
+	}{
+		{"default keymap", KeyMapDefault},
+		{"vim keymap", KeyMapVim},
+		{"empty keymap", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			original := AppConfig{Theme: "vintage", KeyMap: tt.keymap}
+
+			data, err := json.Marshal(original)
+			if err != nil {
+				t.Fatalf("Marshal() error = %v", err)
+			}
+
+			var decoded AppConfig
+			if err := json.Unmarshal(data, &decoded); err != nil {
+				t.Fatalf("Unmarshal() error = %v", err)
+			}
+
+			if decoded.KeyMap != original.KeyMap {
+				t.Errorf("KeyMap = %q, want %q", decoded.KeyMap, original.KeyMap)
+			}
+		})
+	}
+}

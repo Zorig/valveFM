@@ -29,6 +29,80 @@ const (
 	stationPageSize = 200
 )
 
+// keyAction identifies a logical command the user can trigger with the keyboard.
+type keyAction string
+
+const (
+	keyMoveUp keyAction = "move-up"
+
+	keyMoveDown      keyAction = "move-down"
+	keyMoveLeft      keyAction = "move-left"
+	keyMoveRight     keyAction = "move-right"
+	keyPageNext      keyAction = "page-next"
+	keyPagePrev      keyAction = "page-prev"
+	keyPlay          keyAction = "play"
+	keyStopResume    keyAction = "stop-resume"
+	keyCountrySelect keyAction = "country-select"
+	keyToggleFavorites keyAction = "toggle-favorites"
+	keySearch        keyAction = "search"
+	keyTheme         keyAction = "theme"
+	keyFavorite      keyAction = "favorite"
+	keyAutoplay      keyAction = "autoplay"
+	keyHelp          keyAction = "help"
+	keyQuit          keyAction = "quit"
+)
+
+// keyMaps defines which physical keys trigger each logical action per keymap.
+// Arrow keys always work in both modes; the vim layer adds hjkl.
+var keyMaps = map[string]map[keyAction][]string{
+	config.KeyMapDefault: {
+		keyMoveUp:        {"up"},
+		keyMoveDown:      {"down"},
+		keyMoveLeft:      {"left"},
+		keyMoveRight:     {"right"},
+		keyPageNext:      {"]", "pgdown"},
+		keyPagePrev:      {"[", "pgup"},
+		keyPlay:          {"enter"},
+		keyStopResume:    {" "},
+		keyCountrySelect: {"L", "l"},
+		keyToggleFavorites: {"V", "v"},
+		keySearch:        {"/"},
+		keyTheme:         {"t", "T"},
+		keyFavorite:      {"f", "F"},
+		keyAutoplay:      {"a", "A"},
+		keyHelp:          {"?"},
+		keyQuit:          {"q", "ctrl+c"},
+	},
+	config.KeyMapVim: {
+		keyMoveUp:        {"up", "k"},
+		keyMoveDown:      {"down", "j"},
+		keyMoveLeft:      {"left", "h"},
+		keyMoveRight:     {"right", "l"},
+		keyPageNext:      {"]", "pgdown"},
+		keyPagePrev:      {"[", "pgup"},
+		keyPlay:          {"enter"},
+		keyStopResume:    {" "},
+		// 'l' is taken by move-right in vim mode, so country select is shift-L only.
+		keyCountrySelect: {"L"},
+		keyToggleFavorites: {"V", "v"},
+		keySearch:        {"/"},
+		keyTheme:         {"t", "T"},
+		keyFavorite:      {"f", "F"},
+		keyAutoplay:      {"a", "A"},
+		keyHelp:          {"?"},
+		keyQuit:          {"q", "ctrl+c"},
+	},
+}
+
+// validKeyMap reports whether slug is a supported key map.
+func validKeyMap(slug string) bool {
+	switch slug {
+	case config.KeyMapDefault, config.KeyMapVim:
+		return true
+	}
+	return false
+}
+
 const (
 	sourceCountry stationSource = iota
 	sourceFavorites
@@ -80,6 +154,9 @@ type Model struct {
 	// played on this app start, so it only triggers once per launch.
 	autoplayStarted bool
 
+	// keyMap is the active keyboard mapping ("default" or "vim").
+	keyMap string
+
 	dialPos     float64
 	dialTarget  float64
 	dialMin     float64
@@ -122,9 +199,11 @@ type playerDownloadMsg struct {
 
 type themeSavedMsg struct{ err error }
 
+type keymapSavedMsg struct{ err error }
+
 type nowPlayingMsg struct{ title string }
 
-func NewModel(api *radio.Client, p player.Backend, favorites *config.Favorites, autoplays *config.Autoplays, playerErr error, favErr error, apErr error, themeName string) Model {
+func NewModel(api *radio.Client, p player.Backend, favorites *config.Favorites, autoplays *config.Autoplays, playerErr error, favErr error, apErr error, themeName string, keyMap string) Model {
 	location := textinput.New()
 	location.Prompt = "Country: "
 	location.Placeholder = "US"
@@ -165,6 +244,10 @@ func NewModel(api *radio.Client, p player.Backend, favorites *config.Favorites, 
 		search:        search,
 		countrySearch: countrySearch,
 		loading:       true,
+		keyMap:        keyMap,
+	}
+	if !validKeyMap(m.keyMap) {
+		m.keyMap = config.KeyMapDefault
 	}
 	if favorites != nil && favorites.Count() > 0 {
 		m.stationSource = sourceFavorites
@@ -234,21 +317,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			switch key {
 			case "t", "T", "esc":
 				m.showTheme = false
-			case "up", "k":
-				if m.themeIdx > 0 {
-					m.themeIdx--
-					m.theme = Themes[m.themeIdx]
-					m.styles = BuildStyles(m.theme)
-				}
-			case "down", "j":
-				if m.themeIdx < len(Themes)-1 {
-					m.themeIdx++
-					m.theme = Themes[m.themeIdx]
-					m.styles = BuildStyles(m.theme)
-				}
 			case "enter":
 				m.showTheme = false
 				return m, m.saveThemeCmd()
+			}
+			if m.isKey(key, keyMoveUp) && m.themeIdx > 0 {
+				m.themeIdx--
+				m.theme = Themes[m.themeIdx]
+				m.styles = BuildStyles(m.theme)
+			}
+			if m.isKey(key, keyMoveDown) && m.themeIdx < len(Themes)-1 {
+				m.themeIdx++
+				m.theme = Themes[m.themeIdx]
+				m.styles = BuildStyles(m.theme)
 			}
 			return m, nil
 		}
@@ -262,25 +343,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateCountrySelect(msg)
 		}
 
+		// Movement keys respect the active keymap (arrows + hjkl in vim mode).
+		if (m.isKey(key, keyMoveUp) || m.isKey(key, keyMoveLeft)) && m.moveSelection(-1) {
+			return m, m.dialTickCmd()
+		}
+		if (m.isKey(key, keyMoveDown) || m.isKey(key, keyMoveRight)) && m.moveSelection(1) {
+			return m, m.dialTickCmd()
+		}
+
 		switch key {
 		case "?":
 			m.showHelp = true
-		case "left":
-			if m.moveSelection(-1) {
-				return m, m.dialTickCmd()
-			}
-		case "right":
-			if m.moveSelection(1) {
-				return m, m.dialTickCmd()
-			}
-		case "up":
-			if m.moveSelection(-1) {
-				return m, m.dialTickCmd()
-			}
-		case "down":
-			if m.moveSelection(1) {
-				return m, m.dialTickCmd()
-			}
 		case "]", "pgdown":
 			if m.loading {
 				return m, nil
@@ -411,6 +484,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					}
 				}
 			}
+		case "m", "M":
+			// Toggle keymap between default (arrows) and vim (hjkl). Persisted immediately.
+			next := config.KeyMapDefault
+			if m.keyMap == config.KeyMapDefault {
+				next = config.KeyMapVim
+			}
+			m.keyMap = next
+			return m, m.saveKeyMapCmd()
 		}
 	case stationsMsg:
 		if msg.source != m.stationSource || msg.page != m.page || msg.country != m.country || msg.search != m.activeSearch {
@@ -525,6 +606,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.errMsg = "Failed to save theme: " + msg.err.Error()
 		}
 		return m, nil
+	case keymapSavedMsg:
+		if msg.err != nil {
+			m.errMsg = "Failed to save keymap: " + msg.err.Error()
+		}
+		return m, nil
 	}
 
 	return m, nil
@@ -535,6 +621,14 @@ func (m Model) saveThemeCmd() tea.Cmd {
 	return func() tea.Msg {
 		err := config.SaveTheme(slug)
 		return themeSavedMsg{err: err}
+	}
+}
+
+func (m Model) saveKeyMapCmd() tea.Cmd {
+	slug := m.keyMap
+	return func() tea.Msg {
+		err := config.SaveKeyMap(slug)
+		return keymapSavedMsg{err: err}
 	}
 }
 
@@ -1042,6 +1136,17 @@ func (m *Model) autoplayStation() (radio.Station, int, bool) {
 		}
 	}
 	return radio.Station{}, -1, false
+}
+
+// isKey reports whether the pressed key triggers the given logical action
+// under the currently active keymap.
+func (m *Model) isKey(key string, action keyAction) bool {
+	for _, k := range keyMaps[m.keyMap][action] {
+		if k == key {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Model) currentCountry() (radio.Country, bool) {

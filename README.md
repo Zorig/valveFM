@@ -90,9 +90,33 @@ GOOS=windows GOARCH=amd64 go build -o valvefm-tui.exe ./cmd/radio
 - /: search stations (server-side in country mode, local in favorites mode)
 - F: toggle favorite
 - A: toggle autoplay (plays station automatically on app start)
+- M: toggle keymap (default <-> vim), saved automatically
 - T: change theme
 - ?: help
 - Q / Ctrl+C: quit
+
+### Vim key mappings
+
+Press **`M`** in the app to toggle between default (arrow keys) and vim (hjkl) navigation. The choice is saved automatically to the config file.
+
+Alternatively, set `"keymap": "vim"` in the config file:
+
+- macOS: `~/Library/Application Support/valvefm/config.json`
+- Linux: `~/.config/valvefm/config.json`
+
+- `h` / `l`: tune dial (left / right)
+- `j` / `k`: browse stations (down / up)
+
+Arrow keys still work in vim mode. The `l` key is reserved for tuning right, so country selection is `L` (shift) only.
+
+### Config file location
+
+The config file is created automatically when you change a theme or keymap:
+
+- macOS: `~/Library/Application Support/valvefm/config.json`
+- Linux: `~/.config/valvefm/config.json`
+
+Favorites are stored next to it as `favorites.json`.
 
 ## Notes
 
