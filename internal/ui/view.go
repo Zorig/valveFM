@@ -320,6 +320,11 @@ func (m Model) renderList(width int, maxItems int) string {
 			fav = " *"
 		}
 
+		autoplay := ""
+		if m.autoplays != nil && m.autoplays.IsAutoplay(station.UUID) {
+			autoplay = " (a)"
+		}
+
 		name := station.Name
 		if showFreq {
 			freq, exact := m.listFrequency(i, len(list), station.Frequency.Float64())
@@ -327,18 +332,18 @@ func (m Model) renderList(width int, maxItems int) string {
 			if !exact {
 				prefix = "~"
 			}
-			reserved := 2 + 1 + 5 + 1 + len(fav)
+			reserved := 2 + 1 + 5 + 1 + len(fav) + len(autoplay)
 			nameWidth := max(lineWidth-reserved, 4)
 			name = truncateText(name, nameWidth)
-			line := fmt.Sprintf("%s%s%5.1f %s%s", marker, prefix, freq, name, fav)
+			line := fmt.Sprintf("%s%s%5.1f %s%s%s", marker, prefix, freq, name, fav, autoplay)
 			lines = append(lines, style.Width(lineWidth).MaxWidth(lineWidth).Render(line))
 			continue
 		}
 
-		reserved := 2 + len(fav)
+		reserved := 2 + len(fav) + len(autoplay)
 		nameWidth := max(lineWidth-reserved, 4)
 		name = truncateText(name, nameWidth)
-		line := fmt.Sprintf("%s%s%s", marker, name, fav)
+		line := fmt.Sprintf("%s%s%s%s", marker, name, fav, autoplay)
 		lines = append(lines, style.Width(lineWidth).MaxWidth(lineWidth).Render(line))
 	}
 
@@ -359,7 +364,7 @@ func (m Model) renderKeyHints(width int) string {
 	if width < 62 {
 		return "Arrows Tune  Enter Play  Space Stop  [ ] Page  L Country  " + vLabel + "  / Search  T Theme  ? Help  Q Quit"
 	}
-	return "Arrows Tune  Up/Down Browse  Enter Play  Space Stop  [ ] Page  L Country  " + vLabel + "  / Search  F Favorite  T Theme  ? Help  Q Quit"
+	return "Arrows Tune  Up/Down Browse  Enter Play  Space Stop  [ ] Page  L Country  " + vLabel + "  / Search  F Favorite  A Autoplay  T Theme  ? Help  Q Quit"
 }
 
 func (m Model) renderHelp() string {
@@ -375,6 +380,7 @@ func (m Model) renderHelp() string {
 		"V            Toggle favorites / all stations",
 		"/            Search stations (exits favorites view)",
 		"F            Favorite station",
+		"A            Autoplay station",
 		"T            Change theme",
 		"?            Close help",
 		"Q            Quit",

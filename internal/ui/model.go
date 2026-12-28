@@ -39,6 +39,7 @@ type Model struct {
 	player    player.Backend
 	noise     *player.NoisePlayer
 	favorites *config.Favorites
+	autoplays *config.Autoplays
 	styles    Styles
 	ipc       *ipcServer
 
@@ -74,6 +75,10 @@ type Model struct {
 	nowPlaying        string
 	missingPlayer     bool
 	downloadingPlayer bool
+
+	// autoplayStarted tracks whether the saved autoplay station was already
+	// played on this app start, so it only triggers once per launch.
+	autoplayStarted bool
 
 	dialPos     float64
 	dialTarget  float64
@@ -119,7 +124,7 @@ type themeSavedMsg struct{ err error }
 
 type nowPlayingMsg struct{ title string }
 
-func NewModel(api *radio.Client, p player.Backend, favorites *config.Favorites, playerErr error, favErr error, themeName string) Model {
+func NewModel(api *radio.Client, p player.Backend, favorites *config.Favorites, autoplays *config.Autoplays, playerErr error, favErr error, apErr error, themeName string) Model {
 	location := textinput.New()
 	location.Prompt = "Country: "
 	location.Placeholder = "US"
@@ -150,6 +155,7 @@ func NewModel(api *radio.Client, p player.Backend, favorites *config.Favorites, 
 		player:        p,
 		noise:         player.NewNoisePlayer(),
 		favorites:     favorites,
+		autoplays:     autoplays,
 		styles:        BuildStyles(theme),
 		theme:         theme,
 		themeIdx:      themeIdx,
@@ -178,6 +184,13 @@ func NewModel(api *radio.Client, p player.Backend, favorites *config.Favorites, 
 			m.errMsg += " | " + favErr.Error()
 		} else {
 			m.errMsg = favErr.Error()
+		}
+	}
+	if apErr != nil {
+		if m.errMsg != "" {
+			m.errMsg += " | " + apErr.Error()
+		} else {
+			m.errMsg = apErr.Error()
 		}
 	}
 
@@ -386,6 +399,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					}
 				}
 			}
+		case "a", "A":
+			// Mark/unmark the currently selected station for autoplay.
+			// When the app starts again, the saved autoplay station plays automatically.
+			if m.autoplays != nil {
+				if station, ok := m.currentStation(); ok {
+					_, err := m.autoplays.Toggle(station)
+					if err != nil {
+						m.errMsg = err.Error()
+						return m, nil
+					}
+				}
+			}
 		}
 	case stationsMsg:
 		if msg.source != m.stationSource || msg.page != m.page || msg.country != m.country || msg.search != m.activeSearch {
@@ -407,6 +432,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ensureSelection()
 		m.updateDialRange()
 		m.snapDial()
+
+		// Autoplay: on the first station load of this session, play the saved
+		// autoplay station automatically if it is present in the loaded list.
+		if !m.autoplayStarted {
+			m.autoplayStarted = true
+			if station, idx, ok := m.autoplayStation(); ok {
+				m.selected = idx
+				m.ensureSelection()
+				m.snapDial()
+				m.noise.Start()
+				return m, m.playStationCmd(station)
+			}
+		}
 		return m, nil
 	case ipcReadyMsg:
 		if msg.err != nil {
@@ -988,6 +1026,22 @@ func (m *Model) currentStation() (radio.Station, bool) {
 		return radio.Station{}, false
 	}
 	return list[m.selected], true
+}
+
+// autoplayStation returns the first station in the visible list that is flagged
+// for autoplay, along with its index. Returns ok=false when none matches or the
+// autoplay store is nil.
+func (m *Model) autoplayStation() (radio.Station, int, bool) {
+	if m.autoplays == nil {
+		return radio.Station{}, -1, false
+	}
+	list := m.visibleStations()
+	for i, station := range list {
+		if m.autoplays.IsAutoplay(station.UUID) {
+			return station, i, true
+		}
+	}
+	return radio.Station{}, -1, false
 }
 
 func (m *Model) currentCountry() (radio.Country, bool) {

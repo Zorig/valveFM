@@ -89,6 +89,7 @@ GOOS=windows GOARCH=amd64 go build -o valvefm-tui.exe ./cmd/radio
 - V: show favorites
 - /: search stations (server-side in country mode, local in favorites mode)
 - F: toggle favorite
+- A: toggle autoplay (plays station automatically on app start)
 - T: change theme
 - ?: help
 - Q / Ctrl+C: quit
